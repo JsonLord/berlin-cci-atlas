@@ -142,3 +142,33 @@ EVENT_SOURCE_STATUS: dict[str, str] = {
         "specified, not necessarily implemented."
     ),
 }
+
+
+# --------------------------------------------------------------------------
+# event_venue_scope — which id space an event's venue_id belongs to
+# --------------------------------------------------------------------------
+# `data/public/venues.json` and `data/canonical/venues.json` do not share an id
+# space. The public product carries the 251 inherited `venue_id` values
+# (`interkulturelles-stadtteilzentrum-divan`, `lettretage`, …); the canonical
+# product carries 304 `ven_…` ids. The two sets are disjoint.
+#
+# `data/public/events.json` therefore cannot name a venue by id alone. Before
+# this vocabulary existed, one record (`ven_divan_nehring_26`) used the
+# canonical form while the other 236 used the public form, and nothing
+# validated the reference: the event schema types `venue_id` as a bare string,
+# `cli validate` did not read events.json at all, and the frontend silently
+# rendered the unmatched events under a hand-written special case. A dangling
+# venue reference is exactly the class of defect the Divan audit exists to
+# prevent — an event published at a marker it does not belong to — so the scope
+# is now explicit and checked.
+EVENT_VENUE_SCOPE: dict[str, str] = {
+    "public": (
+        "venue_id is a key of data/public/venues.json. Resolvable by any "
+        "consumer of the published product."
+    ),
+    "canonical": (
+        "venue_id is a key of data/canonical/venues.json but has no public "
+        "venue record. Not resolvable from the published product; a consumer "
+        "must join through the canonical layer."
+    ),
+}
