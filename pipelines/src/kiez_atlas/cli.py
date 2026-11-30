@@ -1,4 +1,4 @@
-"""Command line entry point:  python -m kiez_atlas.cli build|validate|metrics"""
+"""Command line entry point:  python -m kiez_atlas.cli build|validate|metrics|ping"""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ from pathlib import Path
 from .publish import build
 from .validate import run as run_validation
 from .metrics import main as run_metrics
+from .ping import main as run_ping
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="kiez_atlas")
-    ap.add_argument("cmd", choices=["build", "validate", "metrics", "all"])
+    ap.add_argument("cmd", choices=["build", "validate", "metrics", "ping", "all"])
     ap.add_argument("--repo", default=".")
     # metrics-specific args
     ap.add_argument("--output", help="Output file (metrics only)")
@@ -21,6 +22,12 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     repo = Path(args.repo).resolve()
+
+    # `ping` is the only command that can run before the products exist: it
+    # checks the environment, not the products, so it must not be gated behind
+    # a build. It also returns its own exit code, which `all` must respect.
+    if args.cmd == "ping":
+        return run_ping(["--repo", str(repo)])
 
     if args.cmd in ("build", "all"):
         meta = build(repo / "index.html", repo / "data")

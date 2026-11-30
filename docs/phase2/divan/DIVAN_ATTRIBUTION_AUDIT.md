@@ -115,14 +115,24 @@ python -m pip install -r requirements-dev.txt
 Then, from the repository root:
 
 ```
+PYTHONPATH=./pipelines/src python -m kiez_atlas.ping --repo .        # optional pre-flight
 PYTHONPATH=./pipelines/src python -m pytest pipelines/tests -v
 PYTHONPATH=./pipelines/src python -m kiez_atlas.divan_audit --repo .
 PYTHONPATH=./pipelines/src python -m kiez_atlas.divan_fixture --repo .
 PYTHONPATH=./pipelines/src python -m kiez_atlas.cli validate --repo .
 ```
 
-All four exit 0 on a clean checkout. Expected: 137 tests passed, and 46/46
-validation checks.
+All four exit 0 on a clean checkout. Expected: every test passes (199 at the
+time of writing — the count grows with the suite, the assertion is that none
+fail), and 46/46 validation checks.
+
+`kiez_atlas.ping` is not part of the CI gate. It is a read-only pre-flight
+check — interpreter version, the files the pipeline reads, the two third-party
+imports, and `index.html` against its committed blob — for the case where a
+failure might be the checkout rather than the code. It answers "can these
+commands run here?" and nothing else: `ping` passing followed by `validate`
+failing means the code or data is wrong; `ping` failing means the commands
+never got a chance to run.
 
 `.github/workflows/validate.yml` runs these four commands on every pull request
 and on every push to `main`, then asserts `git status --porcelain` is empty. That
