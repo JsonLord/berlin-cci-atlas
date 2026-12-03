@@ -1,0 +1,74 @@
+{
+  "source_id": "p2-004",
+  "venue_id": "gutshaus-lichterfelde",
+  "venue_name": "Gutshaus Lichterfelde",
+  "audit_date": "2026-12-03",
+  "live_entry_url": "https://stadtteilzentrum-steglitz.de/angebote-events",
+  "data_api_url": "https://stadtteilzentrum-steglitz.de/api/apps/6a28097e73a046a255ce5541/entities/Event",
+  "source_status": "qualified_with_filter",
+  "total_events": 184,
+  "events_at_gutshaus_lichterfelde": 24,
+  "events_at_sibling_sites": 159,
+  "events_ambiguous_or_offsite": 1,
+  "facility_location_conflicts": 0,
+  "map_precision_pct": 13.0,
+  "distinct_titles": 171,
+  "distinct_facilities": 12,
+  "recurring_count": 160,
+  "gutshaus_distinct_titles": 24,
+  "gutshaus_recurring_count": 16,
+  "sibling_facilities": [
+    [
+      "Familienzentrum Mercator",
+      9
+    ],
+    [
+      "Gebietskoordination Kamenzer Damm",
+      10
+    ],
+    [
+      "Gemeindezentrum Celsiusstraße",
+      27
+    ],
+    [
+      "KiJuHaus Immenweg",
+      15
+    ],
+    [
+      "KiJuNa",
+      19
+    ],
+    [
+      "Kiezbüro Lankwitz",
+      6
+    ],
+    [
+      "Kieztreff",
+      9
+    ],
+    [
+      "Mobile Stadtteilarbeit Lankwitz",
+      2
+    ],
+    [
+      "Nachbarschaftsladen Leonie",
+      25
+    ],
+    [
+      "Spielmobil",
+      6
+    ],
+    [
+      "Stadtteilzentrum Marie-Li",
+      31
+    ]
+  ],
+  "fixture": {
+    "path": "docs/phase2/pilot/fixtures/base44_event_api_p2_004.json.gz",
+    "sha256": "94dc4d3590cde918a53d1b3039fd03cd0f33c87095f7cf2fce85055714308328",
+    "sha256_expected": "94dc4d3590cde918a53d1b3039fd03cd0f33c87095f7cf2fce85055714308328",
+    "sha256_matches_recorded": true,
+    "raw_bytes": 292570,
+    "gz_bytes": 49507
+  }
+}
