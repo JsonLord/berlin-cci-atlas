@@ -46,9 +46,11 @@ jobs:
       # before the check that nothing was written.
       #
       # `divan_audit` regenerates DIVAN_ATTRIBUTION_SUMMARY.json from the results
-      # file. That is a write, and it is intended: the summary is a derived
-      # artefact and regenerating it is how drift is caught. `divan_fixture` and
-      # `cli validate` are read-only.
+      # file, and `compile_sources` regenerates data/canonical/event_sources.json
+      # from the Phase 2 registry plus the canonical organisation model. Both are
+      # writes, and both are intended: each artefact is derived, and regenerating
+      # it is how drift is caught. `divan_fixture` and `cli validate` are
+      # read-only.
       #
       # The final step then asserts the worktree is unchanged. Without it, a
       # regenerated summary that differed from the committed one would pass CI
@@ -66,6 +68,11 @@ jobs:
         env:
           PYTHONPATH: ./pipelines/src
         run: python -m kiez_atlas.divan_audit --repo .
+
+      - name: Regenerate the canonical event source registry
+        env:
+          PYTHONPATH: ./pipelines/src
+        run: python -m kiez_atlas.compile_sources --repo .
 
       - name: Validate the built products
         env:

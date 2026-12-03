@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kiez-events-atlas.example/schemas/event_source.schema.json",
+  "title": "Kiez Events Atlas – canonical event source registry (v0.4.0)",
+  "description": "INTERNAL. The organisation-anchored replacement for the venue-anchored Phase 2 registry, described in docs/architecture/DATA_MODEL_MIGRATION.md §3.3. A source names the organisation that publishes the feed; which physical venue an extracted record belongs to is decided per occurrence, not per source. That is what lets p2-006 serve both Nehringstr. 8 and Nehringstr. 26. The Phase 2 registry and its CSV stay unchanged as the audited probe record; this file is derived from them by pipelines/src/kiez_atlas/compile_sources.py and must regenerate byte-for-byte. source_status is validated against vocab.EVENT_SOURCE_STATUS rather than a closed enum here, so adding a status is one line in the vocabulary and no schema change — the same extensibility rule the venue schema follows.",
+  "type": "object",
+  "required": ["schema_version", "count", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.4.0"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Must equal len(sources). Asserted by the compiler's tests, because a count that disagrees with the array is the kind of drift a reader trusts and a diff hides."
+    },
+    "sources": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/event_source" }
+    }
+  },
+  "$defs": {
+    "event_source": {
+      "title": "Canonical event source record",
+      "type": "object",
+      "required": [
+        "source_id",
+        "organisation_id",
+        "primary_venue_id",
+        "legacy_venue_id",
+        "venue_name",
+        "event_listing_url",
+        "atlas_website_url",
+        "source_type",
+        "parser_type",
+        "extraction_method",
+        "source_status",
+        "evidence",
+        "last_checked",
+        "probes_count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Carried over verbatim from PHASE2_SOURCE_REGISTRY.json. Stable across the migration: provenance records already cite these ids (e.g. EventOccurrence.source_provenance.source_id = \"p2-006\"), so renumbering would orphan them."
+        },
+        "organisation_id": {
+          "type": "string",
+          "pattern": "^org_[a-z0-9_-]+$",
+          "description": "The publishing organisation. MUST resolve in data/canonical/organisations.json — enforced at compile time, not here, because JSON Schema cannot see the other file."
+        },
+        "primary_venue_id": {
+          "type": "string",
+          "pattern": "^ven_[a-z0-9_-]+$",
+          "description": "The venue the Phase 2 probe was anchored to, retained as a hint for single-venue consumers. MUST resolve in data/canonical/venues.json. Not a claim that every record from this source occurs here: for p2-006 it is ven_interkulturelles-stadtteilzentrum-divan while 36 of 221 records belong to ven_divan_nehring_26."
+        },
+        "legacy_venue_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The inherited PLACES id this source used to be anchored to, kept so the migration is reversible and the join back to the Phase 2 registry needs no lookup table."
+        },
+        "venue_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human label as recorded in the Phase 2 registry. Display text, not an identifier."
+        },
+        "event_listing_url": {
+          "type": "string",
+          "description": "URL scraped or fetched. Empty string is a real value: 4 of 27 sources have no listing URL because discovery found none, and that absence is itself the finding."
+        },
+        "atlas_website_url": {
+          "type": "string",
+          "description": "Website recorded for the entity in Phase 1. Not necessarily an event listing."
+        },
+        "source_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Observed technical character of the source (e.g. simcal_microdata, jsonld, berlin_de_rss). Open vocabulary: it records what was seen, so it grows with discovery."
+        },
+        "parser_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Parser that would be used to extract records."
+        },
+        "extraction_method": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mechanism by which records are obtained (e.g. http_html_microdata, jsonld)."
+        },
+        "source_status": {
+          "type": "string",
+          "minLength": 1,
+          "description": "MUST exist in vocab.EVENT_SOURCE_STATUS. Deliberately not a closed enum here: the vocabulary is the registry, and duplicating it in the schema would create a second place to forget. The compiler's test asserts membership."
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Audit trail for the status. Carried over verbatim, including the refuted figures: a superseded claim that is deleted cannot be audited."
+        },
+        "last_checked": {
+          "type": "string",
+          "format": "date",
+          "description": "ISO date of the last probe. Perishable: a source's status is only as current as this field."
+        },
+        "probes_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many probes the status rests on."
+        }
+      }
+    }
+  }
+}

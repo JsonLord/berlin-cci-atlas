@@ -135,6 +135,33 @@ In the existing source registry, sources link only to `venue_id`. The migration 
 | `source_status` | `source_status` | From `vocab.EVENT_SOURCE_STATUS` (`qualified_with_filter`). |
 | `evidence` | `evidence` | Unchanged audit trail. |
 
+**Implementation note (Phase 3).** The mapping above is implemented by
+`pipelines/src/kiez_atlas/compile_sources.py`, which compiles
+`data/canonical/event_sources.json` from the Phase 2 registry plus
+`data/canonical/venues.json`, `organisation_venue_roles.json` and
+`organisations.json`. Two deviations from the table, both deliberate:
+
+- The target fields are named `organisation_id` and `primary_venue_id` rather
+  than `target_entity_type` / `target_entity_id`. A registry whose every record
+  is organisation-anchored does not need a discriminator column, and a single
+  typed field is checkable against `organisations.json` in a way that a
+  `(type, id)` pair is not.
+- `legacy_venue_id` is retained alongside `primary_venue_id`, so the join back
+  to the Phase 2 registry needs no lookup table and the migration stays
+  reversible.
+
+`PHASE2_SOURCE_REGISTRY.json` and its CSV twin are **not** rewritten. They are
+the audited record of what was probed and what it yielded; re-anchoring them in
+place would destroy that trail. The canonical file is derived, and CI
+regenerates it and fails on any byte difference. The schema lives at
+`docs/architecture/schemas/event_source.schema.json`.
+
+Resolution is strict: a source whose legacy venue is unknown, whose venue holds
+no role, or whose venue is claimed by more than one organisation raises
+`SourceRegistryError` rather than emitting a `null` organisation. A `null` would
+make the source silently unreachable by organisation-scoped consumers, which is
+the defect this migration removes.
+
 ---
 
 ## 4. Phased Implementation Roadmap
