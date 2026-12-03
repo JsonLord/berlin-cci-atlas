@@ -5,7 +5,7 @@
   "description": "PRELIMINARY. Public output only. Internal confidence/review/extraction metadata lives in review_queue.json and sources.json, never here.",
   "type": "object",
   "required": [
-    "event_id", "title", "start_datetime", "timezone", "venue_id", "venue_name",
+    "event_id", "title", "start_datetime", "timezone", "venue_id", "venue_scope", "venue_name",
     "lor_id", "category", "price_status", "price_currency", "original_event_url",
     "source_url", "observed_at", "extraction_method", "event_status", "source_freshness"
   ],
@@ -27,6 +27,10 @@
     "end_datetime": { "type": ["string", "null"], "format": "date-time" },
     "timezone": { "const": "Europe/Berlin" },
     "venue_id": { "type": "string" },
+    "venue_scope": {
+      "enum": ["public", "canonical"],
+      "description": "Which id space venue_id belongs to. 'public' resolves in data/public/venues.json; 'canonical' resolves only in data/canonical/venues.json and has no published venue record. The two products do not share an id space, and a dangling reference previously validated cleanly because venue_id is a bare string."
+    },
     "venue_name": { "type": "string" },
     "lor_id": {
       "type": "string",

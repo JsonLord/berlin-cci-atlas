@@ -14,7 +14,23 @@ from pathlib import Path
 
 import jsonschema
 
+from .vocab import EVENT_VENUE_SCOPE
+
 SCHEMA_DIR = Path(__file__).resolve().parents[3] / "docs" / "feasibility" / "artifacts"
+
+# Venue ids that `data/public/events.json` may reference without a matching
+# record in `data/public/venues.json`. Declared, not inferred: an exception that
+# is discovered by reading the data cannot be distinguished from a bug, and the
+# whole point of this list is that adding to it is a visible, reviewable act.
+#
+# `ven_divan_nehring_26` is the second Divan building. It has a canonical venue
+# record (and 36 real events) but no public one, because the public product is
+# still the 251-record inherited directory. Publishing those 36 events against a
+# marker that does not exist in the published product is the exact failure the
+# Divan audit exists to prevent, so the reference is allowed only with
+# `venue_scope: "canonical"` and the frontend must join through the canonical
+# layer rather than assume a public match.
+UNPUBLISHED_VENUE_REFS: frozenset[str] = frozenset({"ven_divan_nehring_26"})
 
 
 class Check:
@@ -313,6 +329,51 @@ def run(repo: Path) -> Check:
                   f"data/internal/{f}" not in listed, "")
     else:
         c.add("deploy allowlist exists", False, "data/deploy-allowlist.txt missing")
+
+    # ---- events.json referential integrity ----
+    # Until now nothing read events.json at all: the event schema types
+    # `venue_id` as a bare string, so a reference to a venue that does not exist
+    # in the published product validated cleanly and rendered nowhere.
+    events_path = pub / "events.json"
+    if events_path.exists():
+        events = _load(events_path)
+        evs = events["events"]
+        public_ids = {v["venue_id"] for v in venues["venues"]}
+
+        dangling = sorted({e["venue_id"] for e in evs} - public_ids)
+        undeclared = [v for v in dangling if v not in UNPUBLISHED_VENUE_REFS]
+        c.add("every event venue_id resolves in public venues.json or is declared",
+              not undeclared,
+              f"{len(evs)} events, {len(dangling)} unpublished refs, "
+              f"undeclared={undeclared}")
+
+        # The declaration above is only honest if the scope field agrees with it.
+        scope_mismatch = [
+            (e["event_id"], e["venue_id"], e.get("venue_scope"))
+            for e in evs
+            if (e["venue_id"] in public_ids and e.get("venue_scope") != "public")
+            or (e["venue_id"] not in public_ids and e.get("venue_scope") != "canonical")
+        ]
+        c.add("event venue_scope agrees with where the venue_id resolves",
+              not scope_mismatch,
+              f"{len(scope_mismatch)} mismatches"
+              + (f"; first: {scope_mismatch[0]}" if scope_mismatch else ""))
+
+        bad_scope = sorted({e.get("venue_scope") for e in evs} - set(EVENT_VENUE_SCOPE))
+        c.add("every event venue_scope exists in the vocabulary",
+              not bad_scope, f"unknown={bad_scope}")
+
+        # A declared exception that no longer occurs is stale, and a stale
+        # exception is how a guard quietly stops guarding.
+        stale = sorted(UNPUBLISHED_VENUE_REFS - set(dangling))
+        c.add("declared unpublished venue refs are all still in use",
+              not stale, f"stale={stale}")
+
+        c.add("event count matches the declared count field",
+              events.get("count") == len(evs),
+              f"count={events.get('count')} actual={len(evs)}")
+    else:
+        c.add("data/public/events.json exists", False, "missing")
 
     # ---- the read-only guarantee ----
     try:

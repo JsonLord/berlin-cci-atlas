@@ -76,11 +76,19 @@ def compile_events(repo: Path, generated_at: str = "2026-11-27T12:00:00+01:00") 
             venue_name = "Interkulturelles Stadtteilzentrum Divan"
             lor_id = "043004"
             lor_name = "Schloss Charlottenburg"
+            venue_scope = "public"
         elif classification in ("hosted", "divan_hosted") and site == "other_site":
+            # Nehringstr. 26 has a canonical venue record but no public one, so
+            # this id does not resolve against data/public/venues.json. It is
+            # emitted anyway rather than dropped, because 36 real events belong
+            # here and silently discarding them would be worse than publishing
+            # a reference the consumer must join. `venue_scope` makes that
+            # explicit instead of leaving it to be discovered.
             venue_id = "ven_divan_nehring_26"
             venue_name = "Divan Mehrgenerationenhaus (Nehringstr. 26)"
             lor_id = "043004"
             lor_name = "Schloss Charlottenburg"
+            venue_scope = "canonical"
         else:
             # Ambiguous (9) or unusable (1) -> not publishable at a physical marker
             continue
@@ -112,6 +120,7 @@ def compile_events(repo: Path, generated_at: str = "2026-11-27T12:00:00+01:00") 
             "end_datetime": e["end_datetime"],
             "timezone": "Europe/Berlin",
             "venue_id": venue_id,
+            "venue_scope": venue_scope,
             "venue_name": venue_name,
             "lor_id": lor_id,
             "lor_name": lor_name,
@@ -156,6 +165,7 @@ def compile_events(repo: Path, generated_at: str = "2026-11-27T12:00:00+01:00") 
         dt_end = datetime.fromisoformat(end_utc.replace("Z", "+00:00")).astimezone(BERLIN_TZ)
 
         venue_id = "lettretage"
+        venue_scope = "public"
         venue_name = "Lettrétage"
         lor_id = "011004"
         lor_name = "Brunnenstraße Süd"
@@ -195,6 +205,7 @@ def compile_events(repo: Path, generated_at: str = "2026-11-27T12:00:00+01:00") 
             "end_datetime": dt_end.isoformat(),
             "timezone": "Europe/Berlin",
             "venue_id": venue_id,
+            "venue_scope": venue_scope,
             "venue_name": venue_name,
             "lor_id": lor_id,
             "lor_name": lor_name,
