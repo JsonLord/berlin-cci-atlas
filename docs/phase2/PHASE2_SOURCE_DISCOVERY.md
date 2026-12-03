@@ -61,18 +61,21 @@ request within the same minute. That is a hard constraint for any future design.
 | status | count |
 |---|---|
 | `qualified` | **1** |
-| `qualified_with_filter` | **1** |
-| `candidate` | 22 |
+| `qualified_with_filter` | **2** |
+| `candidate` | 21 |
 | `temporarily_unavailable` | 2 |
 | `not_suitable` | 1 |
 
 Counts reflect the Divan audit of 2026-11-16, which moved `p2-006` from `qualified` to
-`qualified_with_filter`. At discovery time both Divan and Lettrétage were `qualified`; the
-audit found Divan's records are extractable but not raw-publishable. `PHASE2_SOURCE_REGISTRY.json`
-is the machine-readable source of truth for these values, and `kiez_atlas.cli validate` now
-rejects any status outside `vocab.EVENT_SOURCE_STATUS` and any JSON/CSV disagreement.
+`qualified_with_filter`, and the p2-004 pilot of 2026-12-03, which moved `p2-004` (Gutshaus
+Lichterfelde) from `candidate` to `qualified_with_filter` after the site's migration from
+WordPress to a base44 SPA made its events reachable through a public data API. At discovery
+time both Divan and Lettrétage were `qualified`; the audit found Divan's records are
+extractable but not raw-publishable. `PHASE2_SOURCE_REGISTRY.json` is the machine-readable
+source of truth for these values, and `kiez_atlas.cli validate` now rejects any status
+outside `vocab.EVENT_SOURCE_STATUS` and any JSON/CSV disagreement.
 
-**Only 2 of 27 sources met the qualification bar** — a dated, usable event record
+**Only 3 of 27 sources met the qualification bar** — a dated, usable event record
 actually extracted and sampled. This is the headline, and it is deliberately strict.
 `candidate` is not a euphemism for "probably works": it means a plausible URL exists and
 extraction was *not* demonstrated.
@@ -150,7 +153,7 @@ These are the cases that make the number 2 credible rather than 20.
 
 | venue | trap |
 |---|---|
-| **Gutshaus Lichterfelde / STZ Steglitz** | Tribe Events markers in HTML, but `wp-json/tribe/events/v1/events` returns **`count: 0`** even with `start_date`, and `/events/?ical=1` is **404**. A "TEC detected → it will work" shortcut would produce an empty feed. |
+| **Gutshaus Lichterfelde / STZ Steglitz** | Tribe Events markers in HTML, but `wp-json/tribe/events/v1/events` returns **`count: 0`** even with `start_date`, and `/events/?ical=1` is **404**. A "TEC detected → it will work" shortcut would produce an empty feed. *Superseded 2026-12-03: the site migrated to a base44 SPA and the events are now reachable through a public data API — see `pilot/TRIBE_EVENTS_PILOT_P2_004.md`.* |
 | **Fahrbereitschaft / ceecee.cc** | `/events/` returns 200 with dates — but the newest is **2023-01-21**. Stale by ~3 years. A parser would report success and a map would show expired events. |
 | **Freizeitforum Marzahn** | The inherited URL is a **visitberlin tourism page**, not the venue. Wrong granularity entirely. |
 | **FamilienBegegnungsZentrum Altglienicke** | Inherited URL returns **404**. |
