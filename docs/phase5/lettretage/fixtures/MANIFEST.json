@@ -1,0 +1,190 @@
+{
+  "description": "Frozen HTTP captures backing the Phase 5 offline ingestion fixture for source p2-020 (Lettrétage JSON-LD). Each page is a verbatim response body, gzipped with no timestamp (gzip -n) so the archive is reproducible. sha256_raw is the digest of the decompressed bytes, which is what the runner verifies. The listing page (programm__index.html.gz) is crawled for /programm/<slug> links; every referenced detail page is captured so offline mode reproduces the full live population without a network.",
+  "captured_at": "2026-12-03",
+  "user_agent": "kiez-atlas-ingest/0.1 (+https://github.com/JsonLord/berlin-cci-atlas)",
+  "listing_url": "https://www.lettretage.de/programm/",
+  "pages": [
+    {
+      "file": "programm__index.html.gz",
+      "url": "https://www.lettretage.de/programm/",
+      "sha256_raw": "936cc38667fe32c2c0bebdada9ed3eee72c7319de000597a3d22ac7121700f44",
+      "raw_bytes": 183950,
+      "gz_bytes": 21632
+    },
+    {
+      "file": "programm__alias-alice.html.gz",
+      "url": "https://www.lettretage.de/programm/alias-alice",
+      "sha256_raw": "28687b75270f417d2c38e5a3e7c51836c4221123b6478c8fc7bd4aa30185066a",
+      "raw_bytes": 131810,
+      "gz_bytes": 22255
+    },
+    {
+      "file": "programm__befreundete-bucher.html.gz",
+      "url": "https://www.lettretage.de/programm/befreundete-bucher",
+      "sha256_raw": "96f080aeb8ce190fa41954397d2c887036fd807e9fb71e3a503a24e751e968c1",
+      "raw_bytes": 133070,
+      "gz_bytes": 22610
+    },
+    {
+      "file": "programm__bodies-carry-borders.html.gz",
+      "url": "https://www.lettretage.de/programm/bodies-carry-borders",
+      "sha256_raw": "469e2d7adc18b6441a42b7d48ef6527107d802eae361497299d50df4d6ff675d",
+      "raw_bytes": 130088,
+      "gz_bytes": 21458
+    },
+    {
+      "file": "programm__boom-boom-room-queere-lesung-und-konzert.html.gz",
+      "url": "https://www.lettretage.de/programm/boom-boom-room-queere-lesung-und-konzert",
+      "sha256_raw": "0d35434385de0f6cd55c88d9679557ec19e16abb764bd742f6e7a156656a1df6",
+      "raw_bytes": 131232,
+      "gz_bytes": 21578
+    },
+    {
+      "file": "programm__dead-ladies-show-44.html.gz",
+      "url": "https://www.lettretage.de/programm/dead-ladies-show-44",
+      "sha256_raw": "bdeb70f1dcc680d6cd1db17bcc6068f7399cc6d3344e9e6a49059c13ad982783",
+      "raw_bytes": 130673,
+      "gz_bytes": 21909
+    },
+    {
+      "file": "programm__der-fregestein-verlag-stellt-sich-vor.html.gz",
+      "url": "https://www.lettretage.de/programm/der-fregestein-verlag-stellt-sich-vor",
+      "sha256_raw": "81d63fb939562938d9e55ccfef7582f0429b9326707d288728fecf84877ce067",
+      "raw_bytes": 130021,
+      "gz_bytes": 21141
+    },
+    {
+      "file": "programm__ferner---berliner-buchpremiere-mit-elisa-weinkotz-und-performance.html.gz",
+      "url": "https://www.lettretage.de/programm/ferner---berliner-buchpremiere-mit-elisa-weinkotz-und-performance",
+      "sha256_raw": "168d9dc2d85cec1dc260afa10130e81ccfc78c8b4ee6e59cca2eb80dce1f0b8c",
+      "raw_bytes": 135202,
+      "gz_bytes": 22787
+    },
+    {
+      "file": "programm__fu-review-carry-issue-13-launch.html.gz",
+      "url": "https://www.lettretage.de/programm/fu-review-carry-issue-13-launch",
+      "sha256_raw": "674a157e95084b3704fa7126cd26555a40a9ec0c7857db23c58a461753bb4ae3",
+      "raw_bytes": 136143,
+      "gz_bytes": 21991
+    },
+    {
+      "file": "programm__gans-verlagsabend.html.gz",
+      "url": "https://www.lettretage.de/programm/gans-verlagsabend",
+      "sha256_raw": "d669bae4ce2314e8e303e5bf1faa7b51811bc9bc730d986c681071e92b7fd534",
+      "raw_bytes": 126973,
+      "gz_bytes": 20281
+    },
+    {
+      "file": "programm__ich-habe-die-geschichte-erfunden-um-zu-erzahlen-wie-es-war.html.gz",
+      "url": "https://www.lettretage.de/programm/ich-habe-die-geschichte-erfunden-um-zu-erzahlen-wie-es-war",
+      "sha256_raw": "b0c66df16b863c220a06a165d9300ed667626d1c2b485944fdabd5d754cee9f7",
+      "raw_bytes": 129033,
+      "gz_bytes": 21120
+    },
+    {
+      "file": "programm__jetzt-ist-sense.html.gz",
+      "url": "https://www.lettretage.de/programm/jetzt-ist-sense",
+      "sha256_raw": "11ee51ed6d048aa7826ec5413032b710c8864c4d2cf73fdb0051b534d32b4f3e",
+      "raw_bytes": 131449,
+      "gz_bytes": 21152
+    },
+    {
+      "file": "programm__kinky-soul-reading-night-47.html.gz",
+      "url": "https://www.lettretage.de/programm/kinky-soul-reading-night-47",
+      "sha256_raw": "370eea59787f75d52ce990b927b2f3e9350a39887fe69208efb09459bf9990ab",
+      "raw_bytes": 127404,
+      "gz_bytes": 20306
+    },
+    {
+      "file": "programm__kurze-kippen---die-short-stories-night-2.html.gz",
+      "url": "https://www.lettretage.de/programm/kurze-kippen---die-short-stories-night-2",
+      "sha256_raw": "eeedf8c13414bed069cda9b596d01f50df3dbf8734af3104e23c5d5bcc085e76",
+      "raw_bytes": 127468,
+      "gz_bytes": 20585
+    },
+    {
+      "file": "programm__leseabend-des-hochroth-verlagsnetzwerks.html.gz",
+      "url": "https://www.lettretage.de/programm/leseabend-des-hochroth-verlagsnetzwerks",
+      "sha256_raw": "18d2dd0339277613263e39fbca59d1f1e22a92efef879692648efc7ee3f7eea2",
+      "raw_bytes": 128985,
+      "gz_bytes": 20875
+    },
+    {
+      "file": "programm__ort-des-schreibens.html.gz",
+      "url": "https://www.lettretage.de/programm/ort-des-schreibens",
+      "sha256_raw": "54f0897034d73aa0d09406b27d81dc180eb3e39674f31811ccb73825ed9394f6",
+      "raw_bytes": 130201,
+      "gz_bytes": 21489
+    },
+    {
+      "file": "programm__reading-of-the-happiness-engine-with-anastasia-shevchenko.html.gz",
+      "url": "https://www.lettretage.de/programm/reading-of-the-happiness-engine-with-anastasia-shevchenko",
+      "sha256_raw": "e1ff4c31b1832e92d9c82f666cfb134b32ac56f73a7efbb04407cdd3128a8b20",
+      "raw_bytes": 130025,
+      "gz_bytes": 21249
+    },
+    {
+      "file": "programm__sonic-borderlines-2026-listening-series-teil-2-new-performance-practice-with-cross-listening.html.gz",
+      "url": "https://www.lettretage.de/programm/sonic-borderlines-2026-listening-series-teil-2-new-performance-practice-with-cross-listening",
+      "sha256_raw": "592e41bd10ccb7d5aa34bbcba3f43a8b01274c21835f3ed79eca90d1a30fcbea",
+      "raw_bytes": 131125,
+      "gz_bytes": 21212
+    },
+    {
+      "file": "programm__ueber-die-leerstellen.html.gz",
+      "url": "https://www.lettretage.de/programm/ueber-die-leerstellen",
+      "sha256_raw": "95da0266e40b38c0f384ea64bf41210c2a44db116d9eb05edff7785d161a45bb",
+      "raw_bytes": 134459,
+      "gz_bytes": 23482
+    },
+    {
+      "file": "programm__und-die-preistraegerin-wird.html.gz",
+      "url": "https://www.lettretage.de/programm/und-die-preistraegerin-wird",
+      "sha256_raw": "c3a0857edc750f9735a577a184fa81b7c7e9158773143dabb7fddf7f16a467db",
+      "raw_bytes": 129259,
+      "gz_bytes": 20963
+    },
+    {
+      "file": "programm__vergangen-und-vergessen-oder-aus-der-geschichte-lernen-elisabeth-schneiders-roman-langergang-36.html.gz",
+      "url": "https://www.lettretage.de/programm/vergangen-und-vergessen-oder-aus-der-geschichte-lernen-elisabeth-schneiders-roman-langergang-36",
+      "sha256_raw": "bccc9d6daab94cf8d3e15cd83771a32b18a7a4b8af11c0b68456a9e8eafc94ae",
+      "raw_bytes": 130110,
+      "gz_bytes": 21133
+    },
+    {
+      "file": "programm__von-den-baumwollfeldern-anatoliens-bis-ins-berliner-parlament.html.gz",
+      "url": "https://www.lettretage.de/programm/von-den-baumwollfeldern-anatoliens-bis-ins-berliner-parlament",
+      "sha256_raw": "52f78dc339982dc7c500ee9e946ee9d7a2ef55bf14a142ce56a3297adf748984",
+      "raw_bytes": 129179,
+      "gz_bytes": 20852
+    },
+    {
+      "file": "programm__warum-passieren-solche-dinge-immer-am-freitagabend---mit-eunjoo-nam.html.gz",
+      "url": "https://www.lettretage.de/programm/warum-passieren-solche-dinge-immer-am-freitagabend---mit-eunjoo-nam",
+      "sha256_raw": "6049dbc1062833d82578699a1dc1aa59ab23fb011d80972c544b37d07a9cba57",
+      "raw_bytes": 134325,
+      "gz_bytes": 21722
+    },
+    {
+      "file": "programm__workshop-simultan-poesie-dezember-2026.html.gz",
+      "url": "https://www.lettretage.de/programm/workshop-simultan-poesie-dezember-2026",
+      "sha256_raw": "2d40ce8356bc97caf88076c524e0f695eea6fd55137e9138cace6f2dac8815c4",
+      "raw_bytes": 127465,
+      "gz_bytes": 20125
+    },
+    {
+      "file": "programm__workshop-simultan-poesie-juni-2027.html.gz",
+      "url": "https://www.lettretage.de/programm/workshop-simultan-poesie-juni-2027",
+      "sha256_raw": "6a38824358184109c10f4f1974b5e99a3f191609923709513ed4637977142221",
+      "raw_bytes": 127057,
+      "gz_bytes": 20025
+    },
+    {
+      "file": "programm__workshop-simultan-poesie-maerz-2027.html.gz",
+      "url": "https://www.lettretage.de/programm/workshop-simultan-poesie-maerz-2027",
+      "sha256_raw": "f31ee77886637ae0cfb8229050dc9f2b179dac5e5926a41e6e8f44f818e420c7",
+      "raw_bytes": 127123,
+      "gz_bytes": 20048
+    }
+  ]
+}

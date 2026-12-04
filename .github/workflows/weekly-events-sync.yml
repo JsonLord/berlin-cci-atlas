@@ -1,0 +1,132 @@
+name: weekly-events-sync
+
+# Phase 5 — weekly automated event ingestion for the three qualified sources
+# (p2-006 Divan, p2-020 Lettrétage, p2-004 Gutshaus Lichterfelde / STZ Steglitz).
+#
+# What it does, and the ordering that makes it safe:
+#
+#   1. Validate the baseline (pytest + cli validate) on a clean checkout of
+#      main. This proves the pipeline is healthy *before* any live data is
+#      written, and it keeps the worktree clean: `test_compile_products`
+#      regenerates data/public/events.json from the frozen pilot results, so on
+#      a clean main it rewrites the committed bytes to themselves.
+#
+#   2. Run the live ingestion with --write-public. This fetches the three live
+#      endpoints (with per-source failure isolation) and recompiles
+#      data/public/events.json from the publishable records. This is the only
+#      step that writes the live snapshot.
+#
+#   3. Validate the recompiled snapshot with cli validate. This proves the fresh
+#      file is schema- and referentially valid before it is proposed.
+#
+#   4. If the snapshot changed, commit it to a fixed branch and open/update a
+#      pull request. It never pushes to main: the live data is always proposed
+#      for human review, because a third-party site can change its structure at
+#      any time and the two-factor attribution gate is the only thing standing
+#      between that and a misattributed event on the map.
+#
+# WHY pytest runs BEFORE the live write, not after:
+#   `test_compile_products` calls `compile_events(REPO_ROOT)`, which rewrites
+#   data/public/events.json from the *frozen* pilot results (its static output).
+#   If pytest ran after the live recompile, it would revert the live snapshot to
+#   that static output and the pull request would be empty. Running pytest on the
+#   baseline first proves health without clobbering the live data; cli validate
+#   then certifies the live snapshot. (Unifying the two generators — compile_
+#   events vs live ingest — is a follow-up; until then the live snapshot is
+#   proposed here for review rather than force-committed.)
+#
+# Triggers: a weekly schedule and manual dispatch. No pull_request / push
+# trigger: this is a timer-driven crawler, not a per-change gate (that is
+# validate.yml's job).
+
+on:
+  schedule:
+    # Monday 06:00 UTC — after the weekend, before the working week.
+    - cron: "0 6 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write        # push the sync branch
+  pull-requests: write   # open/update the pull request via gh
+
+concurrency:
+  group: weekly-events-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: live ingest and propose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # cli validate shells out to `git rev-parse HEAD:index.html`, which
+          # needs the HEAD tree, not history — depth 1 is sufficient (same
+          # reasoning as validate.yml).
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip -r requirements-dev.txt
+
+      - name: Baseline test suite (clean main)
+        env:
+          PYTHONPATH: ./pipelines/src
+        run: python -m pytest pipelines/tests -v
+
+      - name: Baseline validation (clean main)
+        env:
+          PYTHONPATH: ./pipelines/src
+        run: python -m kiez_atlas.cli validate --repo .
+
+      - name: Run live ingestion and recompile events.json
+        env:
+          PYTHONPATH: ./pipelines/src
+        run: python -m kiez_atlas.ingest --repo . --mode live --write-public
+
+      - name: Validate the recompiled snapshot
+        env:
+          PYTHONPATH: ./pipelines/src
+        run: python -m kiez_atlas.cli validate --repo .
+
+      - name: Commit and open/update the pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_AUTHOR_NAME: kiez-atlas-sync[bot]
+          GIT_AUTHOR_EMAIL: kiez-atlas-sync[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: kiez-atlas-sync[bot]
+          GIT_COMMITTER_EMAIL: kiez-atlas-sync[bot]@users.noreply.github.com
+        shell: bash
+        run: |
+          set -euo pipefail
+          BRANCH="weekly/events-sync"
+
+          # Nothing changed (the live data matched the committed snapshot):
+          # there is nothing to propose.
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Live snapshot matches the committed events.json — no pull request needed."
+            exit 0
+          fi
+
+          echo "Changed paths:"
+          git status --porcelain
+
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -m "chore(sync): weekly live event ingestion - recompiled data/public/events.json from the three qualified sources (p2-006 Divan, p2-020 Lettrétage, p2-004 Gutshaus Lichterfelde) via kiez_atlas.ingest --mode live --write-public; proposed for review, not merged to main"
+
+          git push -f origin "$BRANCH"
+
+          # Update the existing pull request if there is one, otherwise open it.
+          if gh pr list --head "$BRANCH" --state open --json number | grep -q '"number"'; then
+            echo "Existing pull request for $BRANCH updated by the push."
+          else
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "Weekly event sync: live recompile of data/public/events.json" \
+              --body "Automated weekly live ingestion of the three qualified sources (p2-006 Divan, p2-020 Lettrétage, p2-004 Gutshaus Lichterfelde). Regenerated by .github/workflows/weekly-events-sync.yml via kiez_atlas.ingest --mode live --write-public. Review the diff for any third-party structure change before merging; this branch is never pushed to main directly."
+          fi
