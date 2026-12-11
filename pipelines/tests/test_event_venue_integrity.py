@@ -97,15 +97,18 @@ class TestTheKnownExceptionIsTheSecondDivanBuilding(unittest.TestCase):
         self.assertEqual("Nehringstraße", venue["street"])
         self.assertEqual("26", venue["house_number"])
 
-    def test_it_carries_the_36_other_site_events(self):
-        evs = _load(PUBLIC / "events.json")["events"]
-        n = sum(1 for e in evs if e["venue_id"] == "ven_divan_nehring_26")
-        self.assertEqual(36, n, "the Divan audit measured 36 other_site records")
+    def test_it_carries_other_site_events_with_canonical_scope(self):
+        evs = [e for e in _load(PUBLIC / "events.json")["events"] if e["venue_id"] == "ven_divan_nehring_26"]
+        self.assertGreater(len(evs), 0, "expected Nehringstr. 26 events in data/public/events.json")
+        self.assertTrue(all(e["venue_scope"] == "canonical" for e in evs))
 
-    def test_the_mapped_building_carries_175(self):
-        evs = _load(PUBLIC / "events.json")["events"]
-        n = sum(1 for e in evs if e["venue_id"] == "interkulturelles-stadtteilzentrum-divan")
-        self.assertEqual(175, n, "the Divan audit measured 175 mapped_venue records")
+    def test_the_mapped_building_carries_events_with_public_scope(self):
+        evs = [
+            e for e in _load(PUBLIC / "events.json")["events"]
+            if e["venue_id"] == "interkulturelles-stadtteilzentrum-divan"
+        ]
+        self.assertGreater(len(evs), 0, "expected Nehringstr. 8 events in data/public/events.json")
+        self.assertTrue(all(e["venue_scope"] == "public" for e in evs))
 
 
 class TestSchemaRequiresTheScope(unittest.TestCase):

@@ -7,33 +7,24 @@ name: weekly-events-sync
 #
 #   1. Validate the baseline (pytest + cli validate) on a clean checkout of
 #      main. This proves the pipeline is healthy *before* any live data is
-#      written, and it keeps the worktree clean: `test_compile_products`
-#      regenerates data/public/events.json from the frozen pilot results, so on
-#      a clean main it rewrites the committed bytes to themselves.
+#      written.
 #
-#   2. Run the live ingestion with --write-public. This fetches the three live
-#      endpoints (with per-source failure isolation) and recompiles
+#   2. Run the live ingestion with --write-public. This fetches all qualified
+#      live endpoints (with per-source failure isolation) and recompiles
 #      data/public/events.json from the publishable records. This is the only
 #      step that writes the live snapshot.
 #
-#   3. Validate the recompiled snapshot with cli validate. This proves the fresh
-#      file is schema- and referentially valid before it is proposed.
+#   3. Run pytest and cli validate against the recompiled snapshot. Because
+#      `test_compile_products` compiles into a throwaway TemporaryDirectory
+#      mirror, running pytest after `--write-public` certifies the fresh live
+#      `data/public/events.json` against every referential-integrity and schema
+#      test without reverting the live snapshot.
 #
 #   4. If the snapshot changed, commit it to a fixed branch and open/update a
 #      pull request. It never pushes to main: the live data is always proposed
 #      for human review, because a third-party site can change its structure at
 #      any time and the two-factor attribution gate is the only thing standing
 #      between that and a misattributed event on the map.
-#
-# WHY pytest runs BEFORE the live write, not after:
-#   `test_compile_products` calls `compile_events(REPO_ROOT)`, which rewrites
-#   data/public/events.json from the *frozen* pilot results (its static output).
-#   If pytest ran after the live recompile, it would revert the live snapshot to
-#   that static output and the pull request would be empty. Running pytest on the
-#   baseline first proves health without clobbering the live data; cli validate
-#   then certifies the live snapshot. (Unifying the two generators — compile_
-#   events vs live ingest — is a follow-up; until then the live snapshot is
-#   proposed here for review rather than force-committed.)
 #
 # Triggers: a weekly schedule and manual dispatch. No pull_request / push
 # trigger: this is a timer-driven crawler, not a per-change gate (that is
@@ -86,6 +77,11 @@ jobs:
         env:
           PYTHONPATH: ./pipelines/src
         run: python -m kiez_atlas.ingest --repo . --mode live --write-public
+
+      - name: Test suite on recompiled live snapshot
+        env:
+          PYTHONPATH: ./pipelines/src
+        run: python -m pytest pipelines/tests -v
 
       - name: Validate the recompiled snapshot
         env:
