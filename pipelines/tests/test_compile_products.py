@@ -1,8 +1,17 @@
-"""Tests for Phase 3 compilation pipelines (relational entities and public events)."""
+"""Tests for Phase 3 compilation pipelines (relational entities and public events).
+
+Both test classes compile into a throwaway `tempfile.TemporaryDirectory()`
+mirror rather than `REPO_ROOT`. Running `compile_events(REPO_ROOT)` in place
+would overwrite `data/public/events.json` with the static Phase 2/3 pilot
+snapshot whenever `pytest` runs, clobbering live snapshots written by
+`kiez_atlas.ingest --mode live --write-public`.
+"""
 
 from __future__ import annotations
 
 import json
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -15,18 +24,46 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = REPO_ROOT / "docs" / "feasibility" / "artifacts" / "event.schema.json"
 
 
+def _mirror_compile_inputs(dest: Path) -> Path:
+    """Copy only the input files required by compile_relational and compile_events."""
+    for rel in (
+        "data/internal/venue_inventory.json",
+        "docs/phase2/divan/DIVAN_ATTRIBUTION_RESULTS.json",
+        "docs/phase2/pilot/lettretage_pilot_results.json",
+        "docs/feasibility/artifacts/event.schema.json",
+    ):
+        src = REPO_ROOT / rel
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, target)
+    (dest / "data" / "public").mkdir(parents=True, exist_ok=True)
+    return dest
+
+
 class TestCompileRelationalEntities(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.counts = compile_relational_entities(REPO_ROOT)
-        cls.orgs = json.loads((REPO_ROOT / "data" / "canonical" / "organisations.json").read_text(encoding="utf-8"))
-        cls.venues = json.loads((REPO_ROOT / "data" / "canonical" / "venues.json").read_text(encoding="utf-8"))
-        cls.roles = json.loads((REPO_ROOT / "data" / "canonical" / "organisation_venue_roles.json").read_text(encoding="utf-8"))
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.repo = _mirror_compile_inputs(Path(cls._tmp.name))
+        cls.counts = compile_relational_entities(cls.repo)
+        cls.orgs = json.loads((cls.repo / "data" / "canonical" / "organisations.json").read_text(encoding="utf-8"))
+        cls.venues = json.loads((cls.repo / "data" / "canonical" / "venues.json").read_text(encoding="utf-8"))
+        cls.roles = json.loads((cls.repo / "data" / "canonical" / "organisation_venue_roles.json").read_text(encoding="utf-8"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
 
     def test_entity_counts(self):
         self.assertEqual(303, self.counts["organisations"])
         self.assertEqual(304, self.counts["venues"])  # 303 original + Divan Nehringstr. 26
         self.assertEqual(304, self.counts["roles"])
+
+    def test_committed_canonical_relational_files_match_generator(self):
+        for name in ("organisations.json", "venues.json", "organisation_venue_roles.json"):
+            generated = (self.repo / "data" / "canonical" / name).read_bytes()
+            committed = (REPO_ROOT / "data" / "canonical" / name).read_bytes()
+            self.assertEqual(committed, generated, f"data/canonical/{name} drifted from compile_relational")
 
     def test_divan_building_2_is_registered(self):
         v2 = next((v for v in self.venues["venues"] if v["venue_id"] == "ven_divan_nehring_26"), None)
@@ -52,11 +89,17 @@ class TestCompileRelationalEntities(unittest.TestCase):
 class TestCompileEvents(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.result = compile_events(REPO_ROOT)
-        cls.pub_events = json.loads((REPO_ROOT / "data" / "public" / "events.json").read_text(encoding="utf-8"))
-        cls.series = json.loads((REPO_ROOT / "data" / "canonical" / "event_series.json").read_text(encoding="utf-8"))
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.repo = _mirror_compile_inputs(Path(cls._tmp.name))
+        cls.result = compile_events(cls.repo)
+        cls.pub_events = json.loads((cls.repo / "data" / "public" / "events.json").read_text(encoding="utf-8"))
+        cls.series = json.loads((cls.repo / "data" / "canonical" / "event_series.json").read_text(encoding="utf-8"))
         cls.schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
         cls.validator = jsonschema.Draft202012Validator(cls.schema)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
 
     def test_total_event_counts_and_breakdown(self):
         self.assertEqual(237, self.result["total_publishable_events"])
