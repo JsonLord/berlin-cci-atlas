@@ -58,11 +58,17 @@ PUBLISHABLE_SITE = "mapped_venue"
 
 
 def normalise_address(text: str | None) -> str:
-    """Fold case, strip diacritics and punctuation, collapse whitespace."""
+    """Fold case, strip diacritics, soft hyphens/format chars and punctuation, collapse whitespace."""
     if not text:
         return ""
     t = unicodedata.normalize("NFKD", text)
-    t = "".join(c for c in t if not unicodedata.combining(c))
+    # Strip combining marks and invisible format characters (category Cf, notably
+    # U+00AD SOFT HYPHEN used by German CMS themes as in "Cali\xadga\xadri\xadplatz 1",
+    # which would otherwise turn into spaces and split a street name into fragments).
+    t = "".join(
+        c for c in t
+        if not unicodedata.combining(c) and unicodedata.category(c) != "Cf"
+    )
     t = t.lower()
     # German ß does not decompose under NFKD, but sources mix "Nehringstraße"
     # and "Nehringstr." freely. Folding ß -> ss is what makes those match.

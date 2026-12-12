@@ -61,24 +61,26 @@ request within the same minute. That is a hard constraint for any future design.
 | status | count |
 |---|---|
 | `qualified` | **1** |
-| `qualified_with_filter` | **2** |
-| `candidate` | 21 |
+| `qualified_with_filter` | **4** |
+| `candidate` | 19 |
 | `temporarily_unavailable` | 2 |
 | `not_suitable` | 1 |
 
-Counts reflect the Divan audit of 2026-11-16, which moved `p2-006` from `qualified` to
-`qualified_with_filter`, and the p2-004 pilot of 2026-12-03, which moved `p2-004` (Gutshaus
-Lichterfelde) from `candidate` to `qualified_with_filter` after the site's migration from
-WordPress to a base44 SPA made its events reachable through a public data API. At discovery
-time both Divan and Lettrétage were `qualified`; the audit found Divan's records are
+Counts reflect the Divan audit of 2026-11-16 (`p2-006`: `qualified` → `qualified_with_filter`),
+the p2-004 pilot of 2026-12-03 (`p2-004` Gutshaus Lichterfelde: `candidate` →
+`qualified_with_filter` via base44 Event API), and the 2026-12-11 audits of `p2-018`
+(Brotfabrik: `candidate` → `qualified_with_filter` via `brotfabrik-berlin.de` Tribe REST v1,
+137/140 publishable) and `p2-001` (Begegnungsstätte Kiez-Treff West: `candidate` →
+`qualified_with_filter` via Room 34 ICS Calendar AJAX feeds, 1/79 carrying explicit street+number).
+At discovery time both Divan and Lettrétage were `qualified`; the audit found Divan's records are
 extractable but not raw-publishable. `PHASE2_SOURCE_REGISTRY.json` is the machine-readable
 source of truth for these values, and `kiez_atlas.cli validate` now rejects any status
 outside `vocab.EVENT_SOURCE_STATUS` and any JSON/CSV disagreement.
 
-**Only 3 of 27 sources met the qualification bar** — a dated, usable event record
-actually extracted and sampled. This is the headline, and it is deliberately strict.
+**5 of 27 sources now meet the qualification bar** — a dated, usable event record
+actually extracted, frozen in a reproducible fixture, and gated by physical-venue attribution.
 `candidate` is not a euphemism for "probably works": it means a plausible URL exists and
-extraction was *not* demonstrated.
+venue-verified extraction was *not* demonstrated.
 
 ### 2.2 The two sources that passed extraction
 

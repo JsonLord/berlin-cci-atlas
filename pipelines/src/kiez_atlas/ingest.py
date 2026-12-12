@@ -76,7 +76,7 @@ from pathlib import Path
 from typing import Callable
 from zoneinfo import ZoneInfo
 
-from kiez_atlas.attribution import OtherVenue, VenueAddress, classify_location
+from kiez_atlas.attribution import OtherVenue, VenueAddress, classify_location, normalise_address
 from kiez_atlas import tribe_pilot
 from kiez_atlas import divan_fixture
 
@@ -90,12 +90,12 @@ USER_AGENT = "kiez-atlas-ingest/0.1 (+https://github.com/JsonLord/berlin-cci-atl
 # isolated, not a reason to hang the whole run.
 REQUEST_TIMEOUT = 30
 
-# The three sources this runner covers. They are the only ones whose
+# The five sources this runner covers. They are the only ones whose
 # `source_status` is a `qualified*` value in data/canonical/event_sources.json.
 # The runner *reads* that file to discover the live URLs; it never hard-codes a
 # third-party endpoint here, so a URL change in the registry is picked up
 # without a code change.
-QUALIFIED_SOURCE_IDS: tuple[str, ...] = ("p2-006", "p2-020", "p2-004")
+QUALIFIED_SOURCE_IDS: tuple[str, ...] = ("p2-006", "p2-020", "p2-004", "p2-018", "p2-001")
 
 # The canonical venue each source's mapped building resolves to. These are the
 # `primary_venue_id` values in event_sources.json; the runner cross-checks them
@@ -104,18 +104,24 @@ SOURCE_PRIMARY_VENUE: dict[str, str] = {
     "p2-006": "ven_interkulturelles-stadtteilzentrum-divan",
     "p2-020": "ven_lettretage",
     "p2-004": "ven_gutshaus-lichterfelde",
+    "p2-018": "ven_brotfabrik",
+    "p2-001": "ven_begegnungsstatte-kiez-treff-west",
 }
 
 # Where each source's frozen offline fixture lives. The Divan and base44
 # fixtures are the audited Phase 2 fixtures (reused, not copied, so the runner
-# and the audit agree byte-for-byte). The Lettrétage fixture is the Phase 5
-# frozen capture: a listing page plus every detail page it links to.
+# and the audit agree byte-for-byte). The Lettrétage, Brotfabrik and Kiez-Treff
+# West fixtures are the Phase 5 frozen captures.
 DIVAN_FIXTURE = Path("docs/phase2/divan/fixtures/divan_kalender_snapshot.html.gz")
 DIVAN_SHA = Path("docs/phase2/divan/fixtures/divan_kalender_snapshot.html.sha256")
 BASE44_FIXTURE = Path("docs/phase2/pilot/fixtures/base44_event_api_p2_004.json.gz")
 BASE44_SHA = Path("docs/phase2/pilot/fixtures/base44_event_api_p2_004.json.sha256")
 LETTRETAGE_DIR = Path("docs/phase5/lettretage/fixtures")
 LETTRETAGE_MANIFEST = Path("docs/phase5/lettretage/fixtures/MANIFEST.json")
+BROTFABRIK_FIXTURE = Path("docs/phase5/brotfabrik/fixtures/tribe_events_p2_018.json.gz")
+BROTFABRIK_SHA = Path("docs/phase5/brotfabrik/fixtures/tribe_events_p2_018.json.sha256")
+KIEZTREFF_WEST_DIR = Path("docs/phase5/kieztreff_west/fixtures")
+KIEZTREFF_WEST_MANIFEST = Path("docs/phase5/kieztreff_west/fixtures/MANIFEST.json")
 
 # The two Divan buildings. The mapped building (Nehringstr. 8) is the Atlas
 # marker; the sibling (Nehringstr. 26) is a real, canonical venue whose events
@@ -135,6 +141,16 @@ LETTRETAGE_VENUE = "Veteranenstr. 21"
 LETTRETAGE_VENUE_POSTCODE = "10119"
 LETTRETAGE_K26 = "Kolonnenstr. 26"
 LETTRETAGE_K26_POSTCODE = "10829"
+
+# Brotfabrik's verified physical venue (Caligariplatz 1, 13086 Berlin).
+BROTFABRIK_VENUE = "Caligariplatz 1"
+BROTFABRIK_VENUE_POSTCODE = "13086"
+
+# Begegnungsstätte Kiez-Treff West's verified physical venue
+# (Ahrensfelder Chaussee 148, 12689 Berlin) and its two public calendar pages.
+KIEZTREFF_WEST_VENUE = "Ahrensfelder Chaussee 148"
+KIEZTREFF_WEST_VENUE_POSTCODE = "12689"
+KIEZTREFF_WEST_SIBLING_PAGE_PATH = "/angebote/gruppen-und-kurse/"
 
 EVENT_SCHEMA_REL = Path("docs/feasibility/artifacts/event.schema.json")
 PUBLIC_EVENTS_REL = Path("data/public/events.json")
@@ -229,6 +245,74 @@ def _http_get(url: str, timeout: int = REQUEST_TIMEOUT) -> bytes:
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+def _http_post(url: str, body: bytes, timeout: int = REQUEST_TIMEOUT) -> bytes:
+    """A single polite form-encoded POST with the shared User-Agent."""
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "*/*",
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _tribe_local_berlin(value: str | None) -> str | None:
+    """Convert a Tribe REST 'YYYY-MM-DD HH:MM:SS' local timestamp to Europe/Berlin ISO-8601."""
+    if not value:
+        return None
+    s = str(value).strip()
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?", s)
+    if not m:
+        return None
+    y, mo, d, h, mi, sec = (
+        int(m.group(1)), int(m.group(2)), int(m.group(3)),
+        int(m.group(4)), int(m.group(5)), int(m.group(6) or 0),
+    )
+    return datetime(y, mo, d, h, mi, sec, tzinfo=BERLIN_TZ).isoformat()
+
+
+def _parse_tribe_cost(
+    cost: str | None, cost_details: dict | None
+) -> tuple[str, float | None, float | None, str | None]:
+    """Parse Tribe Events `cost` + `cost_details` into (status, amount, amount_max, note)."""
+    raw_cost = html_mod.unescape(str(cost or "")).strip()
+    low = raw_cost.lower()
+    raw_values = (cost_details or {}).get("values") if isinstance(cost_details, dict) else None
+    raw_values = raw_values if isinstance(raw_values, list) else []
+
+    nums: list[float] = []
+    has_spende = "spende" in low
+    for v in raw_values:
+        sv = str(v).strip().lower()
+        if "spende" in sv:
+            has_spende = True
+            continue
+        try:
+            num = float(sv.replace(",", "."))
+        except ValueError:
+            continue
+        if num >= 0:
+            nums.append(num)
+
+    note = raw_cost[:200] if raw_cost else "No structured price field on source calendar"
+    if has_spende:
+        return ("donation", None, None, note)
+    if "kostenlos" in low or "eintritt frei" in low or low == "frei" or (len(nums) == 1 and nums[0] == 0.0):
+        return ("free", 0.0, None, note)
+    if len(nums) == 1:
+        return ("fixed", nums[0], None, note)
+    if len(nums) >= 2:
+        lo_n, hi_n = min(nums), max(nums)
+        if lo_n == hi_n:
+            return ("fixed", lo_n, None, note)
+        return ("range", lo_n, hi_n, note)
+    return ("unknown", None, None, note)
 
 
 # ---------------------------------------------------------------------------
@@ -399,6 +483,163 @@ def classify_base44(records: list[dict]) -> tuple[list[dict], list[dict], list[d
     return pub, sib, amb
 
 
+def extract_brotfabrik(raw: bytes) -> list[dict]:
+    """Brotfabrik Tribe Events REST v1 JSON (array or page envelope) -> normalised records."""
+    payload = json.loads(raw.decode("utf-8"))
+    if isinstance(payload, dict) and isinstance(payload.get("events"), list):
+        items = payload["events"]
+    elif isinstance(payload, list):
+        items = payload
+    else:
+        raise ValueError("Brotfabrik payload is neither a Tribe events envelope nor a JSON array")
+
+    out: list[dict] = []
+    for e in items:
+        venue = e.get("venue") if isinstance(e.get("venue"), dict) else {}
+        venue_name = html_mod.unescape(str(venue.get("venue") or "")).strip() or None
+        addr_parts = [
+            html_mod.unescape(str(venue.get(k) or "")).strip()
+            for k in ("address", "zip", "city")
+        ]
+        address = ", ".join(p for p in addr_parts if p) or None
+        cats = [
+            str(c.get("slug") or "").lower()
+            for c in (e.get("categories") or [])
+            if isinstance(c, dict)
+        ]
+        out.append({
+            "id": e.get("id"),
+            "title": ( _clean_html(e.get("title"), limit=300) or "" ).strip(),
+            "start_date": e.get("start_date"),
+            "end_date": e.get("end_date"),
+            "url": e.get("url"),
+            "description": _clean_html(e.get("description")),
+            "cost": e.get("cost"),
+            "cost_details": e.get("cost_details"),
+            "venue_name": venue_name,
+            "address": address,
+            "categories": cats,
+        })
+    return out
+
+
+def classify_brotfabrik(records: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Two-factor gate for p2-018 Brotfabrik: sub-venue names Brotfabrik AND Caligariplatz 1."""
+    venue = VenueAddress.parse(BROTFABRIK_VENUE, BROTFABRIK_VENUE_POSTCODE)
+    pub, sib, amb = [], [], []
+    for r in records:
+        facility_ok = bool(r.get("venue_name")) and "brotfabrik" in normalise_address(r["venue_name"])
+        loc = classify_location(
+            location_text=r.get("address"),
+            venue=venue,
+            title=r.get("title"),
+            description=r.get("description"),
+        )
+        if facility_ok and loc.is_publishable_at_venue():
+            pub.append(r)
+        elif loc.site == "other_site":
+            sib.append(r)
+        else:
+            amb.append(r)
+    return pub, sib, amb
+
+
+_R34ICS_CONTAINER_RE = re.compile(r"<div[^>]*r34ics-ajax-container[^>]*>", re.S)
+_R34ICS_EVENT_LI_RE = re.compile(
+    r'<li[^>]*class="([^"]*\bevent\b[^"]*)"[^>]*>(.*?)</li>', re.S
+)
+
+
+def extract_r34ics_ajax_params(page_html: str, default_ajax_url: str) -> tuple[str, str, str]:
+    """Extract (ajax_url, r34ics_nonce, data_args) from a WordPress r34ics shell page."""
+    tag_m = _R34ICS_CONTAINER_RE.search(page_html)
+    if not tag_m:
+        raise ValueError("no r34ics-ajax-container found on page")
+    args_m = re.search(r'data-args="([a-f0-9]+)"', tag_m.group(0))
+    nonce_m = re.search(r'"r34ics_nonce"\s*:\s*"([a-f0-9]+)"', page_html)
+    if not args_m or not nonce_m:
+        raise ValueError("missing r34ics data-args or r34ics_nonce on page")
+    ajax_m = re.search(r'"ajaxurl"\s*:\s*"([^"]+)"', page_html)
+    ajax_url = ajax_m.group(1).replace("\\/", "/") if ajax_m else default_ajax_url
+    return ajax_url, nonce_m.group(1), args_m.group(1)
+
+
+def extract_r34ics_events(calendar_html: str, page_url: str) -> list[dict]:
+    """Parse rendered Room 34 ICS Calendar HTML (`<li class="event dYYYYMMDD tHHMMSS">`)."""
+    out: list[dict] = []
+    for m in _R34ICS_EVENT_LI_RE.finditer(calendar_html):
+        cls, inner = m.group(1), m.group(2)
+        dm = re.search(r"\bd(\d{4})(\d{2})(\d{2})\b", cls)
+        tm = re.search(r"\bt(\d{2})(\d{2})(\d{2})\b", cls)
+        if not dm:
+            continue
+        date_str = f"{dm.group(1)}-{dm.group(2)}-{dm.group(3)}"
+        start_hhmm = f"{tm.group(1)}:{tm.group(2)}" if tm else "00:00"
+
+        # Strip the duplicate `.hover_block` tooltip when reading the primary title/end_time.
+        primary = re.sub(
+            r'<div class="descloc hover_block">.*?</div>\s*$', "", inner, flags=re.S
+        )
+        title_m = re.search(
+            r'class="[^"]*\btitle\b[^"]*"[^>]*>(.*?)</(?:span|div)>', primary, re.S
+        )
+        title = (_clean_html(title_m.group(1), limit=300) if title_m else None) or ""
+        if not title:
+            continue
+
+        end_m = re.search(r'<span class="end_time">(.*?)</span>', primary, re.S)
+        end_hhmm = None
+        if end_m:
+            end_text = _clean_html(end_m.group(1), limit=40) or ""
+            hm = re.search(r"(\d{1,2}):(\d{2})", end_text)
+            if hm:
+                eh, emi = int(hm.group(1)), int(hm.group(2))
+                if eh <= 23 and emi <= 59:
+                    end_hhmm = f"{eh:02d}:{emi:02d}"
+
+        loc_m = re.search(r'<div class="location">(.*?)</div>', inner, re.S)
+        location = _clean_html(loc_m.group(1), limit=500) if loc_m else None
+        desc_m = re.search(r'<div class="eventdesc">(.*?)</div>', inner, re.S)
+        description = _clean_html(desc_m.group(1), limit=4000) if desc_m else None
+
+        out.append({
+            "title": title,
+            "date": date_str,
+            "start_time": start_hhmm,
+            "end_time": end_hhmm,
+            "location": location,
+            "description": description,
+            "page_url": page_url,
+        })
+    return out
+
+
+def classify_kieztreff_west(records: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Strict physical-address gate for p2-001 (Ahrensfelder Chaussee 148, 12689 Berlin).
+
+    Weak evidence (a bare venue name like 'Kiez-Treff West' or 'im Kiez-Treff'
+    without the verified street + house number) never establishes `hosted`:
+    `classify_location` quarantines those records as `ambiguous` until the source
+    populates the iCalendar LOCATION address field.
+    """
+    venue = VenueAddress.parse(KIEZTREFF_WEST_VENUE, KIEZTREFF_WEST_VENUE_POSTCODE)
+    pub, sib, amb = [], [], []
+    for r in records:
+        a = classify_location(
+            location_text=r.get("location"),
+            venue=venue,
+            title=r.get("title"),
+            description=r.get("description"),
+        )
+        if a.is_publishable_at_venue():
+            pub.append(r)
+        elif a.site == "other_site":
+            sib.append(r)
+        else:
+            amb.append(r)
+    return pub, sib, amb
+
+
 # ---------------------------------------------------------------------------
 # per-source fetching (offline fixture vs live endpoint)
 # ---------------------------------------------------------------------------
@@ -473,7 +714,9 @@ def _build_event(
     source_url: str, original_event_url: str, extraction_method: str,
     extraction_evidence: str, observed_at: str, description: str | None = None,
     price_status: str = "unknown", price_amount: float | None = None,
+    price_amount_max: float | None = None,
     price_note: str | None = None,
+    category: str | None = None,
 ) -> dict:
     """Assemble one public event record in the exact shape compile_events emits."""
     evt_id = _event_id(venue_id, start, title)
@@ -492,10 +735,10 @@ def _build_event(
         "venue_name": venue_name,
         "lor_id": lor_id,
         "lor_name": lor_name,
-        "category": _infer_category(title),
+        "category": category or _infer_category(title),
         "price_status": price_status,
         "price_amount": price_amount,
-        "price_amount_max": None,
+        "price_amount_max": price_amount_max,
         "price_currency": "EUR",
         "price_note": price_note,
         "original_event_url": original_event_url,
@@ -684,6 +927,137 @@ def _ingest_lettretage(repo: Path, mode: str, source: dict, observed_at: str,
     return res
 
 
+def _ingest_brotfabrik(repo: Path, mode: str, source: dict, observed_at: str,
+                       fetch: Callable[[str], bytes]) -> SourceResult:
+    """Ingest p2-018 Brotfabrik via The Events Calendar REST API v1."""
+    venue_id = "brotfabrik"
+    res = SourceResult(source_id="p2-018", venue_id=venue_id)
+    try:
+        if mode == "offline":
+            raw = _load_gz_fixture(repo, BROTFABRIK_FIXTURE, BROTFABRIK_SHA)
+            records = extract_brotfabrik(raw)
+        else:
+            base = source["event_listing_url"]
+            sep = "&" if "?" in base else "?"
+            first_raw = fetch(f"{base}{sep}per_page=50&page=1")
+            first_doc = json.loads(first_raw.decode("utf-8"))
+            if not isinstance(first_doc, dict) or not isinstance(first_doc.get("events"), list):
+                raise ValueError("Brotfabrik Tribe REST page 1 missing events array")
+            total_pages = min(max(int(first_doc.get("total_pages") or 1), 1), 10)
+            records = extract_brotfabrik(first_raw)
+            for page in range(2, total_pages + 1):
+                page_raw = fetch(f"{base}{sep}per_page=50&page={page}")
+                records.extend(extract_brotfabrik(page_raw))
+
+        res.fetched = len(records)
+        pub, sib, amb = classify_brotfabrik(records)
+        res.publishable, res.sibling_site, res.ambiguous = len(pub), len(sib), len(amb)
+        for r in pub:
+            start = _tribe_local_berlin(r.get("start_date"))
+            if not start or not r.get("title"):
+                res.errors += 1
+                res.notes.append(f"skipped {r.get('id')}: missing title or start_date")
+                continue
+            end = _tribe_local_berlin(r.get("end_date"))
+            p_status, p_amt, p_max, p_note = _parse_tribe_cost(
+                r.get("cost"), r.get("cost_details")
+            )
+            cats = set(r.get("categories") or [])
+            if cats & {"kurs", "workshop"}:
+                cat = "participatory_workshop"
+            else:
+                cat = _infer_category(r["title"], default="arts_culture")
+            orig_url = r.get("url") or f"https://brotfabrik-berlin.de/#{r.get('id') or _event_id(venue_id, start, r['title'])}"
+            stage = r.get("venue_name") or "Brotfabrik"
+            res.events.append(_build_event(
+                source_id="p2-018", title=r["title"], start=start, end=end,
+                venue_id=venue_id, venue_scope="public",
+                venue_name="Brotfabrik",
+                lor_id="035009", lor_name="Weißensee",
+                source_url=source["event_listing_url"],
+                original_event_url=orig_url,
+                extraction_method="tec_rest_v1",
+                extraction_evidence=f"Tribe REST v1 event {r.get('id')} ({stage}, verified Caligariplatz 1)",
+                observed_at=observed_at,
+                description=r.get("description"),
+                price_status=p_status,
+                price_amount=p_amt,
+                price_amount_max=p_max,
+                price_note=p_note,
+                category=cat,
+            ))
+    except Exception as e:  # noqa: BLE001
+        res.status, res.error, res.errors = "error", f"{type(e).__name__}: {e}", 1
+    return res
+
+
+def _ingest_kieztreff_west(repo: Path, mode: str, source: dict, observed_at: str,
+                           fetch: Callable[[str], bytes]) -> SourceResult:
+    """Ingest p2-001 Begegnungsstätte Kiez-Treff West via Room 34 ICS Calendar AJAX."""
+    venue_id = "begegnungsstatte-kiez-treff-west"
+    res = SourceResult(source_id="p2-001", venue_id=venue_id)
+    try:
+        records: list[dict] = []
+        if mode == "offline":
+            manifest = json.loads((repo / KIEZTREFF_WEST_MANIFEST).read_text(encoding="utf-8"))
+            for cal in manifest["calendars"]:
+                cal_path = repo / KIEZTREFF_WEST_DIR / cal["file"]
+                raw = gzip.decompress(cal_path.read_bytes())
+                actual = hashlib.sha256(raw).hexdigest()
+                if actual != cal["sha256"]:
+                    raise ValueError(
+                        f"fixture digest mismatch for {cal['file']}: {actual} != {cal['sha256']}"
+                    )
+                records.extend(extract_r34ics_events(raw.decode("utf-8"), cal["page_url"]))
+        else:
+            primary_url = source["event_listing_url"]
+            parsed = urllib.parse.urlsplit(primary_url)
+            origin = f"{parsed.scheme}://{parsed.netloc}"
+            default_ajax = f"{origin}/wp-admin/admin-ajax.php"
+            sibling_url = f"{origin}{KIEZTREFF_WEST_SIBLING_PAGE_PATH}"
+            page_urls = [primary_url] + ([sibling_url] if sibling_url != primary_url else [])
+            for page_url in page_urls:
+                page_html = fetch(page_url).decode("utf-8", "replace")
+                ajax_url, nonce, args = extract_r34ics_ajax_params(page_html, default_ajax)
+                query = urllib.parse.urlencode({
+                    "action": "r34ics_ajax",
+                    "r34ics_nonce": nonce,
+                    "subaction": "display_calendar",
+                    "args": args,
+                    "js_args[debug]": "false",
+                })
+                if fetch is _http_get:
+                    cal_bytes = _http_post(ajax_url, query.encode("utf-8"))
+                else:
+                    cal_bytes = fetch(f"{ajax_url}?{query}")
+                records.extend(extract_r34ics_events(cal_bytes.decode("utf-8", "replace"), page_url))
+
+        res.fetched = len(records)
+        pub, sib, amb = classify_kieztreff_west(records)
+        res.publishable, res.sibling_site, res.ambiguous = len(pub), len(sib), len(amb)
+        for r in pub:
+            start = _local_berlin(r["date"], r["start_time"])
+            end = _local_berlin(r["date"], r["end_time"]) if r.get("end_time") else None
+            evt_id = _event_id(venue_id, start, r["title"])
+            res.events.append(_build_event(
+                source_id="p2-001", title=r["title"], start=start, end=end,
+                venue_id=venue_id, venue_scope="public",
+                venue_name="Begegnungsstätte Kiez-Treff West",
+                lor_id="111001", lor_name="Malchow, Wartenberg und Falkenberg",
+                source_url=source["event_listing_url"],
+                original_event_url=f"{r['page_url']}#{evt_id}",
+                extraction_method="ics",
+                extraction_evidence="r34ics calendar item with verified Ahrensfelder Chaussee 148 address",
+                observed_at=observed_at,
+                description=r.get("description"),
+                price_status="unknown",
+                price_note="No structured price field on source calendar",
+            ))
+    except Exception as e:  # noqa: BLE001
+        res.status, res.error, res.errors = "error", f"{type(e).__name__}: {e}", 1
+    return res
+
+
 def _read_fixture_page(repo: Path, path: Path) -> str:
     raw = gzip.decompress(path.read_bytes())
     return raw.decode("utf-8")
@@ -711,7 +1085,7 @@ def run_ingest(
     observed_at: str | None = None,
     fetch: Callable[[str], bytes] | None = None,
 ) -> RunResult:
-    """Run the three-source ingestion and return a RunResult (report + events).
+    """Run the qualified-source ingestion and return a RunResult (report + events).
 
     `fetch` is the live HTTP getter; in offline mode it is never called. It is
     injectable so tests can simulate per-source failures (HTTP error isolation)
@@ -743,6 +1117,8 @@ def run_ingest(
         _ingest_divan(repo, mode, sources["p2-006"], observed_at, fetch),
         _ingest_lettretage(repo, mode, sources["p2-020"], observed_at, fetch),
         _ingest_base44(repo, mode, sources["p2-004"], observed_at, fetch),
+        _ingest_brotfabrik(repo, mode, sources["p2-018"], observed_at, fetch),
+        _ingest_kieztreff_west(repo, mode, sources["p2-001"], observed_at, fetch),
     ]
 
     # Publishable events across all sources, in a stable order (source id, then
