@@ -71,21 +71,26 @@ def _build_minimal_mirror(tmp: Path) -> Path:
         "docs/phase2/divan/fixtures/divan_kalender_snapshot.html.sha256",
         "docs/phase2/pilot/fixtures/base44_event_api_p2_004.json.gz",
         "docs/phase2/pilot/fixtures/base44_event_api_p2_004.json.sha256",
+        "docs/phase5/brotfabrik/fixtures/tribe_events_p2_018.json.gz",
+        "docs/phase5/brotfabrik/fixtures/tribe_events_p2_018.json.sha256",
     ):
         cp(rel)
-    # The Lettrétage fixture is a directory (listing + detail pages + manifest).
+    # The Lettrétage and Kiez-Treff West fixtures are directories with manifests.
     shutil.copytree(REPO / "docs/phase5/lettretage/fixtures",
                     tmp / "docs/phase5/lettretage/fixtures")
+    shutil.copytree(REPO / "docs/phase5/kieztreff_west/fixtures",
+                    tmp / "docs/phase5/kieztreff_west/fixtures")
     return tmp
 
 
 def _fake_live_fetcher() -> "callable":
     """A `fetch` that serves the frozen fixture bytes for every live URL.
 
-    This lets the *live* code path (URL discovery, query building, listing
-    crawl) run end-to-end without a network: each source's live endpoint is
-    answered with the same bytes its offline fixture holds, so a live run
-    must produce exactly the offline counts.
+    This lets the *live* code path (URL discovery, query building, multi-page
+    Tribe REST pagination, r34ics AJAX param extraction, listing crawl) run
+    end-to-end without a network: each source's live endpoint is answered with
+    the same bytes its offline fixture holds, so a live run must produce
+    exactly the offline counts.
     """
     manifest = json.loads(
         (REPO / "docs/phase5/lettretage/fixtures/MANIFEST.json").read_text(encoding="utf-8")
@@ -95,13 +100,31 @@ def _fake_live_fetcher() -> "callable":
             (REPO / "docs/phase5/lettretage/fixtures" / p["file"]).read_bytes())
         for p in manifest["pages"]
     }
-    # A live HTTP response body is the *decompressed* bytes, so serve the
-    # fixtures decompressed — otherwise the live path would parse a gzip stream
-    # as HTML/JSON and every count would collapse to zero.
     divan = gzip.decompress(
         (REPO / "docs/phase2/divan/fixtures/divan_kalender_snapshot.html.gz").read_bytes())
     base44 = gzip.decompress(
         (REPO / "docs/phase2/pilot/fixtures/base44_event_api_p2_004.json.gz").read_bytes())
+    brotfabrik_all = json.loads(gzip.decompress(
+        (REPO / "docs/phase5/brotfabrik/fixtures/tribe_events_p2_018.json.gz").read_bytes()
+    ).decode("utf-8"))
+
+    ktw_manifest = json.loads(
+        (REPO / "docs/phase5/kieztreff_west/fixtures/MANIFEST.json").read_text(encoding="utf-8")
+    )
+    ktw_pages: dict[str, bytes] = {}
+    ktw_ajax_by_args: dict[str, bytes] = {}
+    for cal in ktw_manifest["calendars"]:
+        page_bytes = gzip.decompress(
+            (REPO / "docs/phase5/kieztreff_west/fixtures" / cal["page_file"]).read_bytes()
+        )
+        cal_bytes = gzip.decompress(
+            (REPO / "docs/phase5/kieztreff_west/fixtures" / cal["file"]).read_bytes()
+        )
+        ktw_pages[cal["page_url"]] = page_bytes
+        _, _, data_args = ingest.extract_r34ics_ajax_params(
+            page_bytes.decode("utf-8", "replace"), cal["ajax_url"]
+        )
+        ktw_ajax_by_args[data_args] = cal_bytes
 
     def fetch(url: str) -> bytes:
         if url in lettretage:
@@ -110,6 +133,23 @@ def _fake_live_fetcher() -> "callable":
             return divan
         if "base44" in url or "entities/Event" in url:
             return base44
+        if "brotfabrik-berlin.de/wp-json/tribe/events/v1/events" in url:
+            m_page = re.search(r"[?&]page=(\d+)", url)
+            page = int(m_page.group(1)) if m_page else 1
+            per_page = 50
+            total_pages = (len(brotfabrik_all) + per_page - 1) // per_page
+            chunk = brotfabrik_all[(page - 1) * per_page : page * per_page]
+            return json.dumps({
+                "events": chunk,
+                "total": len(brotfabrik_all),
+                "total_pages": total_pages,
+            }).encode("utf-8")
+        if url in ktw_pages:
+            return ktw_pages[url]
+        if "kieztreff-west.de/wp-admin/admin-ajax.php" in url:
+            m_args = re.search(r"[?&]args=([a-f0-9]+)", url)
+            if m_args and m_args.group(1) in ktw_ajax_by_args:
+                return ktw_ajax_by_args[m_args.group(1)]
         raise AssertionError(f"unexpected live URL in test: {url}")
 
     return fetch
@@ -128,7 +168,7 @@ class TestOfflineMode(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def test_all_three_sources_present_and_ok(self):
+    def test_all_qualified_sources_present_and_ok(self):
         self.assertEqual(set(self.report["sources"]), set(ingest.QUALIFIED_SOURCE_IDS))
         for sid, s in self.report["sources"].items():
             self.assertEqual("ok", s["status"], f"{sid} not ok: {s['error']}")
@@ -161,15 +201,31 @@ class TestOfflineMode(unittest.TestCase):
         self.assertEqual(1, s["ambiguous"])
         self.assertEqual(0, s["errors"])
 
+    def test_brotfabrik_counts_match_the_audit(self):
+        s = self.report["sources"]["p2-018"]
+        self.assertEqual(140, s["fetched"])
+        self.assertEqual(137, s["publishable"])
+        self.assertEqual(0, s["sibling_site"])
+        self.assertEqual(3, s["ambiguous"])
+        self.assertEqual(0, s["errors"])
+
+    def test_kieztreff_west_counts_match_the_audit(self):
+        s = self.report["sources"]["p2-001"]
+        self.assertEqual(79, s["fetched"])
+        self.assertEqual(1, s["publishable"])
+        self.assertEqual(0, s["sibling_site"])
+        self.assertEqual(78, s["ambiguous"])
+        self.assertEqual(0, s["errors"])
+
     def test_totals(self):
         t = self.report["totals"]
-        self.assertEqual(430, t["fetched"])
-        self.assertEqual(220, t["publishable"])
+        self.assertEqual(649, t["fetched"])
+        self.assertEqual(358, t["publishable"])
         self.assertEqual(195, t["sibling_site"])
-        self.assertEqual(15, t["ambiguous"])
+        self.assertEqual(96, t["ambiguous"])
         self.assertEqual(0, t["errors"])
-        # 220 mapped-venue + 36 canonical Divan-sibling = 256 published.
-        self.assertEqual(256, t["published"])
+        # 358 mapped-venue + 36 canonical Divan-sibling = 394 published.
+        self.assertEqual(394, t["published"])
 
     def test_dry_run_leaves_events_json_untouched(self):
         committed = (self.repo / "data/public/events.json").read_bytes()
@@ -238,6 +294,22 @@ class TestAttributionFiltering(unittest.TestCase):
         gutshaus = [e for e in self.events if e["venue_id"] == "gutshaus-lichterfelde"]
         self.assertEqual(24, len(gutshaus))
         self.assertTrue(all(e["venue_scope"] == "public" for e in gutshaus))
+
+    def test_brotfabrik_missing_venue_events_are_quarantined(self):
+        """Only the 137 stage-and-address-verified Brotfabrik events publish; the 3 venue=[] records do not."""
+        bf = [e for e in self.events if e["venue_id"] == "brotfabrik"]
+        self.assertEqual(137, len(bf))
+        self.assertTrue(all(e["venue_scope"] == "public" for e in bf))
+        bf_titles = {e["title"] for e in bf}
+        self.assertNotIn("Inklusiver Musikalischer Salon", bf_titles)
+        self.assertNotIn("Aktzeichnen", bf_titles)
+
+    def test_kieztreff_west_bare_venue_names_are_quarantined(self):
+        """Only the 1 record with explicit Ahrensfelder Chaussee 148 address publishes."""
+        ktw = [e for e in self.events if e["venue_id"] == "begegnungsstatte-kiez-treff-west"]
+        self.assertEqual(1, len(ktw))
+        self.assertEqual("Eisbeinessen", ktw[0]["title"])
+        self.assertEqual("public", ktw[0]["venue_scope"])
 
 
 class TestHttpErrorIsolation(unittest.TestCase):
@@ -330,7 +402,9 @@ class TestLiveModeMatchesOffline(unittest.TestCase):
         self.assertEqual(175, rep["sources"]["p2-006"]["publishable"])
         self.assertEqual(21, rep["sources"]["p2-020"]["publishable"])
         self.assertEqual(24, rep["sources"]["p2-004"]["publishable"])
-        self.assertEqual(256, rep["totals"]["published"])
+        self.assertEqual(137, rep["sources"]["p2-018"]["publishable"])
+        self.assertEqual(1, rep["sources"]["p2-001"]["publishable"])
+        self.assertEqual(394, rep["totals"]["published"])
 
 
 class TestSchemaValidity(unittest.TestCase):
@@ -410,8 +484,8 @@ class TestWritePublic(unittest.TestCase):
         cls._tmp.cleanup()
 
     def test_written_count_matches_published_total(self):
-        self.assertEqual(256, self.written["count"])
-        self.assertEqual(256, len(self.written["events"]))
+        self.assertEqual(394, self.written["count"])
+        self.assertEqual(394, len(self.written["events"]))
         self.assertEqual(self.result.report["totals"]["published"], self.written["count"])
 
     def test_written_events_validate_against_the_schema(self):

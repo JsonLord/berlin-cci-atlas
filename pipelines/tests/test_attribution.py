@@ -125,6 +125,12 @@ class TestAddressNormalisation(unittest.TestCase):
         self.assertFalse(DIVAN_8.matches("Nehringstr. 18, 14059 Berlin"))
         self.assertFalse(DIVAN_8.matches("Nehringstr. 26, 14059 Berlin"))
 
+    def test_soft_hyphens_do_not_split_street_names(self):
+        """Brotfabrik's Tribe REST API emits 'Cali\\u00adga\\u00adri\\u00adplatz 1'."""
+        brotfabrik = VenueAddress.parse("Caligariplatz 1", "13086")
+        self.assertEqual("caligariplatz 1", normalise_address("Cali\u00adga\u00adri\u00adplatz 1"))
+        self.assertTrue(brotfabrik.matches("Cali\u00adga\u00adri\u00adplatz 1, 13086 Berlin"))
+
 
 class TestWeakEvidenceNeverEstablishesVenue(unittest.TestCase):
     def test_venue_name_in_title_is_not_hosting_evidence(self):

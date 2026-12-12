@@ -316,7 +316,10 @@ window.ATLAS_CONFIG = Object.assign(window.ATLAS_CONFIG || {}, {
           priceText = "Donation";
         } else if (ev.price_status === "fixed" && ev.price_amount != null) {
           priceClass = "kiez-price-paid";
-          priceText = "€" + ev.price_amount.toFixed(2);
+          priceText = "€" + ev.price_amount.toFixed(2).replace(/\.00$/, "");
+        } else if (ev.price_status === "range" && ev.price_amount != null && ev.price_amount_max != null) {
+          priceClass = "kiez-price-paid";
+          priceText = "€" + ev.price_amount.toFixed(2).replace(/\.00$/, "") + "–€" + ev.price_amount_max.toFixed(2).replace(/\.00$/, "");
         }
 
         const catLabel = CATEGORY_LABELS[ev.category] || ev.category;

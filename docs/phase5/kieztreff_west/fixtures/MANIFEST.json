@@ -1,0 +1,26 @@
+{
+  "source_id": "p2-001",
+  "captured_at": "2026-12-11",
+  "calendars": [
+    {
+      "slug": "veranstaltungen",
+      "page_url": "https://kieztreff-west.de/angebote/veranstaltungen/",
+      "ajax_url": "https://kieztreff-west.de/wp-admin/admin-ajax.php",
+      "file": "r34ics_veranstaltungen.html.gz",
+      "sha256": "2cb8b45c4b97e2ca6ea49948532341f986782398d429394e513b99b498776546",
+      "raw_bytes": 233912,
+      "page_file": "page_veranstaltungen.html.gz",
+      "page_sha256": "9ecc8661302f5b6f184dbc3ab0a40c94e6c845073801c1fce616c7fc86a94254"
+    },
+    {
+      "slug": "gruppen_und_kurse",
+      "page_url": "https://kieztreff-west.de/angebote/gruppen-und-kurse/",
+      "ajax_url": "https://kieztreff-west.de/wp-admin/admin-ajax.php",
+      "file": "r34ics_gruppen_und_kurse.html.gz",
+      "sha256": "c18e14867b970b13ec2fe1bba94b1729c3275d9bb050074d08628eaad43aaae7",
+      "raw_bytes": 287806,
+      "page_file": "page_gruppen_und_kurse.html.gz",
+      "page_sha256": "b7a2b7dc074db1601c32cbccf581417cd8f04583913ee8c2d1c38227e9e17d4b"
+    }
+  ]
+}
